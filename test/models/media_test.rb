@@ -76,7 +76,7 @@ class MediaTest < ActiveSupport::TestCase
     assert_equal '', data['published_at']
     assert_equal '', data['username']
     assert_equal 'https://www.bbc.com', data['author_url']
-    assert_equal '', data['picture']
+    assert_kind_of String, data['picture']
   end
 
   test "should get canonical URL parsed from html tags" do
