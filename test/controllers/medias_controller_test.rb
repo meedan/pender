@@ -13,6 +13,7 @@ class MediasControllerTest < ActionController::TestCase
   end
 
   test "should ask to refresh cache" do
+    stub_meedan_pages
     authenticate_with_token
     get :index, params: { url: 'https://meedan.org/post/annual-report-2022', refresh: '1', format: :json }
     first_parsed_at = Time.parse(JSON.parse(@response.body)['data']['parsed_at']).to_i
@@ -26,9 +27,12 @@ class MediasControllerTest < ActionController::TestCase
     assert !Pender::Store.current.read(name, :html), "#{name}.html should not exist"
     second_parsed_at = Time.parse(JSON.parse(@response.body)['data']['parsed_at']).to_i
     assert second_parsed_at > first_parsed_at
+  ensure
+    WebMock.disable!
   end
 
   test "should not ask to refresh cache" do
+    stub_meedan_pages
     authenticate_with_token
     get :index, params: { url: 'https://meedan.com/post/annual-report-2022', refresh: '0', format: :json }
     first_parsed_at = Time.parse(JSON.parse(@response.body)['data']['parsed_at']).to_i
@@ -36,6 +40,8 @@ class MediasControllerTest < ActionController::TestCase
     get :index, params: { url: 'https://meedan.com/post/annual-report-2022', format: :json }
     second_parsed_at = Time.parse(JSON.parse(@response.body)['data']['parsed_at']).to_i
     assert_equal first_parsed_at, second_parsed_at
+  ensure
+    WebMock.disable!
   end
 
   test "should ask to refresh cache with html format" do
@@ -183,6 +189,7 @@ class MediasControllerTest < ActionController::TestCase
   end
 
   test "should clear cache for multiple URLs sent as array" do
+    stub_meedan_pages
     authenticate_with_token
     url1 = 'https://meedan.org'
     url2 = 'https://meedan.org/post/annual-report-2022'
@@ -214,6 +221,8 @@ class MediasControllerTest < ActionController::TestCase
         assert !Pender::Store.current.read(id, type), "#{id}.#{type} is missing"
       end
     end
+  ensure
+    WebMock.disable!
   end
 
   test "should return invalid url when the certificate has error" do
@@ -308,6 +317,7 @@ class MediasControllerTest < ActionController::TestCase
     WebMock.disable_net_connect!(allow: allowed_sites)
     WebMock.stub_request(:any, /web.archive.org/).to_return(body: '', headers: { 'content-location' => '/web/123456/test' })
     WebMock.stub_request(:post, /example.com\/webhook/).to_return(status: 200, body: '')
+    stub_meedan_pages
 
     authenticate_with_token(a)
     url = 'https://meedan.org/post/annual-report-2022'
@@ -326,6 +336,7 @@ class MediasControllerTest < ActionController::TestCase
     WebMock.disable_net_connect!(allow: allowed_sites)
     WebMock.stub_request(:any, /web.archive.org/).to_return(body: '', headers: { 'content-location' => '/web/123456/test' })
     WebMock.stub_request(:post, /example.com\/webhook/).to_return(status: 200, body: '')
+    stub_meedan_pages
 
     authenticate_with_token(a)
     url = 'https://meedan.org/post/annual-report-2022'
@@ -352,6 +363,7 @@ class MediasControllerTest < ActionController::TestCase
       WebMock.stub_request(:any, /api.perma.cc/).to_return(body: { guid: 'perma-cc-guid-1' }.to_json)
       WebMock.stub_request(:post, /web.archive.org\/save/).to_return(body: {job_id: 'ebb13d31-7fcf-4dce-890c-c256e2823ca0' }.to_json)
       WebMock.stub_request(:get, /web.archive.org\/save\/status/).to_return(body: {status: 'success', timestamp: 'timestamp'}.to_json)
+      stub_meedan_pages
 
       url = 'https://meedan.org/post/annual-report-2022'
       archived = {"perma_cc"=>{"location"=>"http://perma.cc/perma-cc-guid-1"}, "archive_org"=>{"location"=>"https://web.archive.org/web/timestamp/#{url}"}}
@@ -411,6 +423,7 @@ class MediasControllerTest < ActionController::TestCase
 
     WebMock.enable!
     WebMock.stub_request(:post, /example.com\/webhook/).to_return(status: 200, body: '')
+    stub_meedan_pages
     a = create_api_key application_settings: { 'webhook_url': 'https://example.com/webhook.php', 'webhook_token': 'test' }
     authenticate_with_token(a)
     post :bulk, params: { url: "#{url1}, #{url2}", format: :json }
@@ -603,6 +616,7 @@ class MediasControllerTest < ActionController::TestCase
   end
 
   test "should cache json and html on file" do
+    stub_meedan_pages
     authenticate_with_token
     url = 'https://meedan.org/post/annual-report-2022'
     id = Media.cache_key(url)
@@ -614,6 +628,8 @@ class MediasControllerTest < ActionController::TestCase
     [:html, :json].each do |type|
       assert Pender::Store.current.read(id, type), "#{id}.#{type} is missing"
     end
+  ensure
+    WebMock.disable!
   end
 
   test "should not throw nil error" do

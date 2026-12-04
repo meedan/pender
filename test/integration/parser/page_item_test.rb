@@ -2,18 +2,31 @@ require 'test_helper'
 
 class PageItemIntegrationTest < ActiveSupport::TestCase
   test "should parse a given site" do
+    stub_meedan_pages(<<~HTML)
+      <html><head>
+        <title>Blog | Meedan</title>
+        <meta property="og:title" content="Blog">
+        <meta property="og:description" content="Meedan blog">
+        <meta property="og:site_name" content="Meedan">
+        <meta property="article:published_time" content="2024-01-01T00:00:00Z">
+      </head></html>
+    HTML
+    WebMock.stub_request(:get, 'https://meedan.com/blog').to_return(status: 301, headers: { location: 'https://meedan.org/blog' })
+
     m = create_media url: 'https://meedan.com/blog'
     data = m.process_and_return_json
     assert_equal 'item', data['type']
     assert_equal 'page', data['provider']
-    assert_not_nil data['title']
-    assert_not_nil data['description']
+    assert_equal 'https://meedan.org/blog', data['url']
+    assert_equal 'Blog', data['title']
+    assert_equal 'Meedan blog', data['description']
     assert_not_nil data['published_at']
     assert_equal '', data['username']
     assert_equal 'https://meedan.org', data['author_url']
-    assert_not_nil data['author_name']
-    assert_not_nil data['picture']
+    assert_equal 'Meedan', data['author_name']
     assert_nil data['error']
+  ensure
+    WebMock.disable!
   end
 
   test "should parse arabic url page" do
