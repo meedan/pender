@@ -87,6 +87,14 @@ class ActiveSupport::TestCase
     end
   end
 
+  # meedan.org sits behind a Cloudflare bot challenge, so tests that just need
+  # a generic page to parse get a stubbed one instead of hitting the live site
+  def stub_meedan_pages(body = '<html><head><title>Meedan</title></head></html>')
+    WebMock.enable!
+    WebMock.stub_request(:get, /meedan\.(org|com)/).to_return(status: 200, body: body)
+    WebMock.stub_request(:post, /safebrowsing\.googleapis\.com/).to_return(status: 200, body: '{}')
+  end
+
   def stub_configs(configs)
     CONFIG.each do |k, v|
       CONFIG.stubs(:[]).with(k).returns(v) unless configs.keys.map(&:to_s).include?(k.to_s)

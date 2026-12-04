@@ -31,22 +31,25 @@ class MediasIntegrationTest < ActionDispatch::IntegrationTest
   end
 
   test "should handle concurrency" do
+    stub_meedan_pages
     url = 'https://meedan.org'
     threads = []
 
     threads << Thread.new do
       get "/api/medias.html?url=#{url}", params: {}
       assert_response :success
-      assert_select 'title', 'Meedan mobilizes knowledge networks'
+      assert_select 'title', 'Meedan'
     end
 
     threads << Thread.new do
       get "/api/medias.html?url=#{url}", params: {}
       assert_response :success
-      assert_select 'title', 'Meedan mobilizes knowledge networks'
+      assert_select 'title', 'Meedan'
     end
 
     threads.map(&:join)
+  ensure
+    WebMock.disable!
   end
 
   test "should normalize request URL" do
