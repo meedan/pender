@@ -1,84 +1,15 @@
-# Approve and squash-merge Dependabot PRs that are not semver-major once every other check passes.
-# Majors and PRs with failed checks are left for a human.
-# GITHUB_TOKEN merges do not trigger push workflows, so the QA deploy waits for the next human merge.
 name: Dependabot Auto-Merge
 
 on: pull_request
 
-permissions:
-  contents: write
-  pull-requests: write
-  checks: read
-
-concurrency:
-  group: dependabot-auto-merge-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
-
 jobs:
   auto-merge:
-    name: Auto-merge non-major Dependabot update
-    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.repository == 'meedan/pender'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    steps:
-      - name: Fetch Dependabot metadata
-        id: metadata
-        uses: dependabot/fetch-metadata@v3
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      # main has no required status checks, so native auto-merge would not wait for CI.
-      - name: Wait for other checks on the head commit
-        id: checks
-        if: steps.metadata.outputs.update-type != '' && steps.metadata.outputs.update-type != 'version-update:semver-major'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          SELF_JOB: Auto-merge non-major Dependabot update
-          REQUIRED_CHECK: integration-test
-        run: |
-          # Other workflows may register their check runs after this job starts.
-          sleep 60
-          stable=0
-          start=$(date +%s)
-          while true; do
-            runs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/check-runs" \
-              --jq ".check_runs[] | select(.name != \"$SELF_JOB\") | [.name, .status, (.conclusion // \"\")] | @tsv")
-            failed=$(awk -F'\t' '$3 ~ /^(failure|cancelled|timed_out|action_required|startup_failure|stale)$/' <<<"$runs")
-            if [ -n "$failed" ]; then
-              echo "::error::Checks failed, not merging:"
-              echo "$failed"
-              exit 1
-            fi
-            pending=$(awk -F'\t' '$2 != "completed"' <<<"$runs")
-            required_ok=$(awk -F'\t' -v c="$REQUIRED_CHECK" '$1 == c && $3 == "success"' <<<"$runs")
-            if [ -z "$(awk -F'\t' -v c="$REQUIRED_CHECK" '$1 == c' <<<"$runs")" ] && [ $(( $(date +%s) - start )) -gt 600 ]; then
-              echo "::error::$REQUIRED_CHECK did not start within 10 minutes, not merging."
-              exit 1
-            fi
-            if [ -n "$required_ok" ] && [ -z "$pending" ]; then
-              stable=$((stable + 1))
-              if [ "$stable" -ge 2 ]; then
-                echo "All other checks passed."
-                echo "can-merge=true" >> "$GITHUB_OUTPUT"
-                exit 0
-              fi
-            else
-              stable=0
-              echo "Waiting for:"
-              echo "$pending"
-            fi
-            sleep 30
-          done
-
-      - name: Approve and merge
-        if: steps.checks.outputs.can-merge == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_URL: ${{ github.event.pull_request.html_url }}
-          UPDATE_TYPE: ${{ steps.metadata.outputs.update-type }}
-          DEPENDENCY_NAMES: ${{ steps.metadata.outputs.dependency-names }}
-        run: |
-          gh pr review --approve "$PR_URL" \
-            --body "Auto-approved: $UPDATE_TYPE for $DEPENDENCY_NAMES, all other checks passed."
-          gh pr merge --squash --delete-branch "$PR_URL"
+    uses: meedan/.github/.github/workflows/dependabot-auto-merge.yml@dependabot-auto-merge-v1
+    secrets: inherit
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: read
+    with:
+      required-checks: |
+        integration-test
